@@ -7,7 +7,9 @@ from typing import Literal, Protocol, SupportsIndex, TypeVar
 
 import jax
 import jax.numpy as jnp
-import lerobot.common.datasets.lerobot_dataset as lerobot_dataset
+# LOCAL PATCH: lerobot moved this module from `lerobot.common.datasets` to `lerobot.datasets`
+# in 0.3.0. We depend on lerobot 0.4.x for LeRobot v3.0 dataset support.
+import lerobot.datasets.lerobot_dataset as lerobot_dataset
 import numpy as np
 import torch
 
@@ -127,6 +129,26 @@ class FakeDataset(Dataset):
         return self._num_samples
 
 
+def _task_index_to_prompt(tasks: typing.Any) -> dict[int, str]:
+    """Normalize `LeRobotDatasetMetadata.tasks` into the {task_index: task_string} mapping
+    that `PromptFromLeRobotTask` expects.
+
+    LOCAL PATCH: lerobot <= 0.1.0 stored tasks in `meta/tasks.jsonl` and exposed them as a
+    plain `dict[int, str]`. Since the v3.0 dataset format they live in `meta/tasks.parquet`
+    and are exposed as a pandas DataFrame indexed by the task *string* with a single
+    `task_index` column -- i.e. the inverse mapping. Invert it back here so the transform's
+    documented `dict[int, str]` contract is preserved.
+    """
+    if isinstance(tasks, dict):
+        return {int(k): str(v) for k, v in tasks.items()}
+    # pandas DataFrame: index is the task string, `task_index` column is the integer id.
+    if hasattr(tasks, "index") and hasattr(tasks, "columns"):
+        if "task_index" not in tasks.columns:
+            raise ValueError(f"Unexpected LeRobot tasks table, missing 'task_index' column: {tasks.columns}")
+        return {int(idx): str(task) for idx, task in zip(tasks["task_index"], tasks.index, strict=True)}
+    raise TypeError(f"Unsupported LeRobot tasks container: {type(tasks)}")
+
+
 def create_torch_dataset(
     data_config: _config.DataConfig, action_horizon: int, model_config: _model.BaseModelConfig
 ) -> Dataset:
@@ -146,7 +168,9 @@ def create_torch_dataset(
     )
 
     if data_config.prompt_from_task:
-        dataset = TransformedDataset(dataset, [_transforms.PromptFromLeRobotTask(dataset_meta.tasks)])
+        dataset = TransformedDataset(
+            dataset, [_transforms.PromptFromLeRobotTask(_task_index_to_prompt(dataset_meta.tasks))]
+        )
 
     return dataset
 

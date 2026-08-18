@@ -3,7 +3,10 @@ name = "openpi"
 version = "0.1.0"
 description = "Physical Intelligence open source repo"
 readme = "README.md"
-requires-python = ">=3.11"
+# LOCAL PATCH: narrowed from ">=3.11". The repo already ships .python-version == 3.11, but
+# the open-ended range made uv resolve a python>=3.13 split where numpy<2.0.0 has no wheels,
+# which made lerobot 0.4.x unresolvable. Pinning to 3.11 matches the environment we build.
+requires-python = ">=3.11,<3.12"
 license = { file = "LICENSE" }
 dependencies = [
     "augmax>=0.3.4",
@@ -17,7 +20,11 @@ dependencies = [
     "imageio>=2.36.1",
     "jax[cuda12]==0.5.3",
     "jaxtyping==0.2.36",
-    "lerobot",
+    # LOCAL PATCH: upstream pins lerobot to a git rev (version 0.1.0) that only reads
+    # LeRobot dataset codebase_version <= v2.1 and raises ForwardCompatibilityError on v3.0.
+    # lerobot 0.4.x is the newest line that supports BOTH v3.0 datasets and Python 3.11
+    # (0.5.0+ requires Python >= 3.12, which the pinned jax[cuda12]==0.5.3 stack does not use here).
+    "lerobot>=0.4.4,<0.5.0",
     "ml_collections==1.0.0",
     "numpy>=1.22.4,<2.0.0",
     "numpydantic>=1.6.6",
@@ -63,11 +70,20 @@ rlds = [
 ]
 
 [tool.uv]
-override-dependencies = ["ml-dtypes==0.4.1", "tensorstore==0.1.74"]
+override-dependencies = [
+    "ml-dtypes==0.4.1",
+    "tensorstore==0.1.74",
+    # LOCAL PATCH: lerobot 0.4.4 requires rerun-sdk>=0.24, and every rerun-sdk in that
+    # range requires numpy>=2, which conflicts with openpi's numpy<2.0.0 pin. rerun is only
+    # used by lerobot's dataset-visualization scripts, never by the training data path, so
+    # we pin it back to the last release that does not require numpy>=2.
+    "rerun-sdk==0.23.1",
+]
 
 [tool.uv.sources]
 openpi-client = { workspace = true }
-lerobot = { git = "https://github.com/huggingface/lerobot", rev = "0cf864870cf29f4738d3ade893e6fd13fbd7cdb5" }
+# LOCAL PATCH: lerobot now comes from PyPI (see [project].dependencies) instead of the
+# pinned git rev, so that v3.0-format datasets can be read.
 dlimp = { git = "https://github.com/kvablack/dlimp", rev = "ad72ce3a9b414db2185bc0b38461d4101a65477a" }
 
 [tool.uv.workspace]
