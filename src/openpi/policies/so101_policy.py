@@ -55,6 +55,10 @@ class SO101Inputs(transforms.DataTransformFn):
     # Determines which model will be used. Do not change.
     model_type: _model.ModelType
 
+    def __post_init__(self) -> None:
+        if self.model_type not in (_model.ModelType.PI0, _model.ModelType.PI05):
+            raise ValueError("SO-101 currently supports only pi0 and pi0.5 models.")
+
     def __call__(self, data: dict) -> dict:
         base_image = _parse_image(data["observation/image"])
         wrist_image = _parse_image(data["observation/wrist_image"])
@@ -72,8 +76,7 @@ class SO101Inputs(transforms.DataTransformFn):
             "image_mask": {
                 "base_0_rgb": np.True_,
                 "left_wrist_0_rgb": np.True_,
-                # pi0 masks padding images; pi0-FAST does not. Do not change.
-                "right_wrist_0_rgb": np.True_ if self.model_type == _model.ModelType.PI0_FAST else np.False_,
+                "right_wrist_0_rgb": np.False_,
             },
         }
 
