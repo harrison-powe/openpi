@@ -360,20 +360,17 @@ class LeRobotLiberoDataConfig(DataConfigFactory):
 class LeRobotSO101DataConfig(DataConfigFactory):
     """Data config for an SO-101 LeRobot dataset recorded with `lerobot-record`.
 
-    Assumes the dataset was recorded with two cameras named `scene` and `wrist`,
-    giving the feature keys `observation.images.scene` / `observation.images.wrist`.
+    By default, assumes the dataset was recorded with two cameras named `scene` and
+    `wrist`. Pass `repack_transforms` to use different dataset keys.
     """
 
-    # LeRobot datasets store the action under the singular key "action", while the
-    # DataConfig default is "actions". Override so the loader builds the action
-    # sequence from the right key.
-    action_sequence_keys: Sequence[str] = ("action",)
+    # If true, convert the five arm joints to deltas with respect to the current state.
+    # The final gripper dimension remains absolute.
+    use_delta_joint_actions: bool = True
 
-    @override
-    def create(self, assets_dirs: pathlib.Path, model_config: _model.BaseModelConfig) -> DataConfig:
-        # Maps the dataset's keys to the keys SO101Inputs expects.
-        # Format is {target_key: source_key}.
-        repack_transform = _transforms.Group(
+    # Repack transforms for the camera names used by the original SO-101 integration.
+    repack_transforms: tyro.conf.Suppress[_transforms.Group] = dataclasses.field(
+        default=_transforms.Group(
             inputs=[
                 _transforms.RepackTransform(
                     {
@@ -386,28 +383,32 @@ class LeRobotSO101DataConfig(DataConfigFactory):
                 )
             ]
         )
+    )
 
+    # LeRobot datasets store the action under the singular key "action", while the
+    # DataConfig default is "actions". Override so the loader builds the action
+    # sequence from the right key.
+    action_sequence_keys: Sequence[str] = ("action",)
+
+    @override
+    def create(self, assets_dirs: pathlib.Path, model_config: _model.BaseModelConfig) -> DataConfig:
         data_transforms = _transforms.Group(
             inputs=[so101_policy.SO101Inputs(model_type=model_config.model_type)],
             outputs=[so101_policy.SO101Outputs()],
         )
 
-        # pi0 is trained on DELTA actions. LeRobot teleoperation records ABSOLUTE
-        # joint positions (the leader's angles copied to the follower), so this
-        # conversion is required -- unlike LIBERO, whose data is already delta.
-        # make_bool_mask(5, -1) => [True]*5 + [False]: the 5 arm joints become
-        # deltas, the gripper stays absolute.
-        delta_action_mask = _transforms.make_bool_mask(5, -1)
-        data_transforms = data_transforms.push(
-            inputs=[_transforms.DeltaActions(delta_action_mask)],
-            outputs=[_transforms.AbsoluteActions(delta_action_mask)],
-        )
+        if self.use_delta_joint_actions:
+            delta_action_mask = _transforms.make_bool_mask(5, -1)
+            data_transforms = data_transforms.push(
+                inputs=[_transforms.DeltaActions(delta_action_mask)],
+                outputs=[_transforms.AbsoluteActions(delta_action_mask)],
+            )
 
         model_transforms = ModelTransformFactory()(model_config)
 
         return dataclasses.replace(
             self.create_base_config(assets_dirs, model_config),
-            repack_transforms=repack_transform,
+            repack_transforms=self.repack_transforms,
             data_transforms=data_transforms,
             model_transforms=model_transforms,
             action_sequence_keys=self.action_sequence_keys,
