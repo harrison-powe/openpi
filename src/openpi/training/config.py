@@ -853,6 +853,8 @@ _CONFIGS = [
         ),
         weight_loader=weight_loaders.CheckpointWeightLoader("gs://openpi-assets/checkpoints/pi0_base/params"),
         num_train_steps=37_000,
+        # Scale the prior learning-rate schedule by the dataset's 3.7x frame increase.
+        lr_schedule=_optimizer.CosineDecaySchedule(warmup_steps=3_700, decay_steps=111_000),
         # Must match the model config above.
         freeze_filter=pi0_config.Pi0Config(
             paligemma_variant="gemma_2b_lora", action_expert_variant="gemma_300m_lora"
