@@ -843,11 +843,11 @@ _CONFIGS = [
         ema_decay=None,
     ),
     TrainConfig(
-        name="pi0_so101_birthday_cubes_lora",
+        name="pi0_so101_multitask_cubes_lora",
         # pi0 with LoRA on both the VLM backbone and the action expert.
         model=pi0_config.Pi0Config(paligemma_variant="gemma_2b_lora", action_expert_variant="gemma_300m_lora"),
         data=LeRobotSO101DataConfig(
-            repo_id="harrison-powe/hello-hands-birthday-cubes",
+            repo_id="harrison-powe/hello-hands-multitask-cubes",
             # Pulls the instruction from the dataset's task string.
             base_config=DataConfig(prompt_from_task=True),
         ),
