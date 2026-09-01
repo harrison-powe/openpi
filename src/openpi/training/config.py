@@ -843,6 +843,24 @@ _CONFIGS = [
         ema_decay=None,
     ),
     TrainConfig(
+        name="pi0_so101_birthday_cubes_lora",
+        # pi0 with LoRA on both the VLM backbone and the action expert.
+        model=pi0_config.Pi0Config(paligemma_variant="gemma_2b_lora", action_expert_variant="gemma_300m_lora"),
+        data=LeRobotSO101DataConfig(
+            repo_id="harrison-powe/hello-hands-birthday-cubes",
+            # Pulls the instruction from the dataset's task string.
+            base_config=DataConfig(prompt_from_task=True),
+        ),
+        weight_loader=weight_loaders.CheckpointWeightLoader("gs://openpi-assets/checkpoints/pi0_base/params"),
+        num_train_steps=37_000,
+        # Must match the model config above.
+        freeze_filter=pi0_config.Pi0Config(
+            paligemma_variant="gemma_2b_lora", action_expert_variant="gemma_300m_lora"
+        ).get_freeze_filter(),
+        # EMA is turned off for LoRA finetuning.
+        ema_decay=None,
+    ),
+    TrainConfig(
         name="pi05_so101_cube_lora",
         model=pi0_config.Pi0Config(
             pi05=True,
